@@ -8,7 +8,6 @@
 #![allow(unused_macros)]
 
 use core::fmt;
-use signatory::signature;
 
 use std::{
     error::Error as StdError,
@@ -46,7 +45,7 @@ pub enum ErrorKind {
     InvalidSignatureLength,
 }
 
-/// A handy macro borrowed from the `signatory` crate that lets library-internal code generate
+/// A handy macro that lets library-internal code generate
 /// more readable exception handling flows
 #[macro_export]
 macro_rules! err {
@@ -100,9 +99,9 @@ impl Error {
     }
 }
 
-/// Creates an nkeys error derived from an error that came from the `signatory` crate
-impl From<signature::Error> for Error {
-    fn from(source: signature::Error) -> Error {
+/// Creates an nkeys error derived from an error that came from the `signature` crate
+impl From<ed25519::signature::Error> for Error {
+    fn from(source: ed25519::signature::Error) -> Error {
         err!(SignatureError, &format!("Signature error: {}", source))
     }
 }
