@@ -31,7 +31,6 @@ name = "nk"
 required-features = ["cli"]
 
 [dependencies]
-signatory = "0.27"
 ed25519 = { version = "3.0.0", default-features = false }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = [
     "digest",
