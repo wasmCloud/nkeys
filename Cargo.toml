@@ -34,9 +34,11 @@ required-features = ["cli"]
 ed25519 = { version = "3.0.0", default-features = false }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = [
     "digest",
+    "zeroize",
 ] }
 data-encoding = "2.3.0"
 log = "0.4.11"
+zeroize = "1"
 crypto_box = { version = "0.9.1", optional = true } # For xKeys support
 
 # CLI Dependencies
