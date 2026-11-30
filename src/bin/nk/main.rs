@@ -69,19 +69,22 @@ fn main() {
 
     match cmd {
         Command::Gen { keytype, output } => {
-            generate(keytype, output);
+            if let Err(e) = generate(keytype, output) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
         }
     }
 }
 
-fn generate(kt: &KeyPairType, output_type: &Output) {
+fn generate(kt: &KeyPairType, output_type: &Output) -> Result<(), nkeys::error::Error> {
     // Curve keys are X25519 encryption keys and come from XKey, not the Ed25519 KeyPair.
     let (public_key, seed) = if *kt == KeyPairType::Curve {
         let xk = XKey::new();
-        (xk.public_key(), xk.seed().unwrap())
+        (xk.public_key(), xk.seed()?)
     } else {
-        let kp = KeyPair::new(kt.clone());
-        (kp.public_key(), kp.seed().unwrap())
+        let kp = KeyPair::new(kt.clone())?;
+        (kp.public_key(), kp.seed()?)
     };
     match output_type {
         Output::Text => {
@@ -99,4 +102,5 @@ fn generate(kt: &KeyPairType, output_type: &Output) {
             println!("{}", output);
         }
     }
+    Ok(())
 }
