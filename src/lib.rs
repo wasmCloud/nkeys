@@ -49,7 +49,8 @@
 use std::fmt::{self, Debug};
 
 use crc::{extract_crc, push_crc, valid_checksum};
-use ed25519_dalek::{SecretKey, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{SecretKey, Signer, SigningKey, VerifyingKey};
+use zeroize::Zeroize;
 
 #[cfg(feature = "xkeys")]
 mod xkeys;
@@ -93,6 +94,13 @@ pub struct KeyPair {
     sk: Option<SecretKey>, //rawkey_kind: RawKeyKind,
     signing_key: Option<SigningKey>,
     pk: VerifyingKey,
+}
+
+impl Drop for KeyPair {
+    fn drop(&mut self) {
+        // `SigningKey` zeroizes itself on drop; the raw seed copy has to be wiped here.
+        self.sk.zeroize();
+    }
 }
 
 impl Debug for KeyPair {
@@ -275,10 +283,11 @@ impl KeyPair {
         fixedsig.copy_from_slice(sig);
         let insig = ed25519::Signature::from_bytes(&fixedsig);
 
-        match self.pk.verify(input, &insig) {
-            Ok(()) => Ok(()),
-            Err(e) => Err(err!(SignatureError, "{}", e)),
-        }
+        // `verify_strict` also rejects weak (small-order) public keys and malleable signatures,
+        // which plain `verify` accepts. Signatures from honest Go or Rust nkeys signers pass both.
+        self.pk
+            .verify_strict(input, &insig)
+            .map_err(|e| err!(VerifyError, "{}", e))
     }
 
     /// Attempts to return the encoded, human-readable string for this key pair's seed.
@@ -445,6 +454,7 @@ fn encode_prefix(prefix: &[u8], key: &[u8]) -> String {
 mod tests {
     use super::*;
     use crate::error::ErrorKind;
+    use ed25519_dalek::Verifier;
 
     #[test]
     fn validate_decode_seed() {
@@ -551,7 +561,42 @@ mod tests {
 
         let sig = user.sign(msg).unwrap();
         let res = user.verify(b"this doesn't match the message", sig.as_slice());
-        assert!(res.is_err());
+        assert_eq!(res.unwrap_err().kind(), ErrorKind::VerifyError);
+    }
+
+    #[test]
+    fn verify_rejects_tampered_sig_with_verify_error() {
+        let user = KeyPair::new_user();
+        let msg = b"this is super secret";
+
+        let mut sig = user.sign(msg).unwrap();
+        sig[0] ^= 0x01;
+        let res = user.verify(msg, sig.as_slice());
+        assert_eq!(res.unwrap_err().kind(), ErrorKind::VerifyError);
+    }
+
+    #[test]
+    fn verify_rejects_small_order_public_key() {
+        // The identity point is a small-order public key. With R = identity and s = 0, the
+        // cofactorless verification equation holds for every message, so non-strict
+        // verification would accept this signature for anything.
+        let mut identity = [0u8; 32];
+        identity[0] = 1;
+        let kp = KeyPair {
+            kp_type: KeyPairType::User,
+            sk: None,
+            signing_key: None,
+            pk: VerifyingKey::from_bytes(&identity).unwrap(),
+        };
+        let mut sig = [0u8; 64];
+        sig[0] = 1;
+
+        assert!(kp
+            .pk
+            .verify(b"any message", &ed25519::Signature::from_bytes(&sig))
+            .is_ok());
+        let res = kp.verify(b"any message", &sig);
+        assert_eq!(res.unwrap_err().kind(), ErrorKind::VerifyError);
     }
 
     #[test]
