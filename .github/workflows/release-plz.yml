@@ -8,19 +8,49 @@ on:
 permissions: {}
 
 jobs:
-  # Run the full Build workflow against the exact commit that may be published.
-  test:
+  # Decide whether this push will publish: true only when Cargo.toml's version isn't on crates.io
+  # yet, which in practice means the release PR was just merged. Ordinary merges skip the test
+  # and release jobs below; Build's own push run already tests them.
+  check:
+    name: Check for unpublished version
     if: github.repository_owner == 'wasmCloud'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      unpublished: ${{ steps.check.outputs.unpublished }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare Cargo.toml version with the crates.io index
+        id: check
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "nkeys") | .version')
+          index=$(curl -fsS https://index.crates.io/nk/ey/nkeys)
+          if jq -e --arg v "$version" 'select(.vers == $v)' <<<"$index" >/dev/null; then
+            echo "nkeys $version is already published"
+            echo "unpublished=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "nkeys $version is not on crates.io yet"
+            echo "unpublished=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Run the full Build workflow against the exact commit that is about to be published.
+  test:
+    needs: check
+    if: needs.check.outputs.unpublished == 'true'
     permissions:
       contents: read
     uses: $/.github/workflows/build.yaml
 
-  # Publish to crates.io, tag, and create the GitHub release. With release_always = false this
-  # only does anything when the pushed commit is a merged release PR.
+  # Publish to crates.io, tag, and create the GitHub release. release_always = false also makes
+  # release-plz refuse to publish unless the pushed commit is a merged release PR.
   release:
     name: Release
-    needs: test
-    if: github.repository_owner == 'wasmCloud'
+    needs: [check, test]
+    if: needs.check.outputs.unpublished == 'true'
     runs-on: ubuntu-latest
     environment: release
     permissions:
