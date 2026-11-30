@@ -37,3 +37,29 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Test
         run: cargo test --all-features
+
+  wasm32:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install latest Rust stable toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - name: Build for wasm32-unknown-unknown
+        run: |
+          cargo build --target wasm32-unknown-unknown --no-default-features
+          cargo build --target wasm32-unknown-unknown --no-default-features --features xkeys
+      # wasm32-unknown-unknown has no JavaScript host, so the crate must not depend on one.
+      - name: Check for JavaScript dependencies
+        run: |
+          if cargo tree --target wasm32-unknown-unknown --no-default-features --features xkeys -e normal \
+            | grep -E 'wasm-bindgen|js-sys'; then
+            echo "::error::wasm32-unknown-unknown build depends on wasm-bindgen or js-sys"
+            exit 1
+          fi

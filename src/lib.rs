@@ -50,7 +50,6 @@ use std::fmt::{self, Debug};
 
 use crc::{extract_crc, push_crc, valid_checksum};
 use ed25519_dalek::{SecretKey, Signer, SigningKey, Verifier, VerifyingKey};
-use rand::prelude::*;
 
 #[cfg(feature = "xkeys")]
 mod xkeys;
@@ -395,7 +394,9 @@ pub fn decode_seed(source: &str) -> Result<(u8, [u8; 32])> {
     Ok((b2, seed))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn generate_seed_rand() -> [u8; 32] {
+    use rand::RngExt;
     let mut rng = rand::rng();
     rng.random::<[u8; 32]>()
 }
