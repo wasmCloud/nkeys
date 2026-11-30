@@ -330,6 +330,11 @@ impl KeyPair {
 
         let pk = VerifyingKey::from_bytes(&bytes)
             .map_err(|_| err!(VerifyError, "Could not read public key"))?;
+        // Small-order keys can't be produced by honest key generation, and a crafted signature
+        // under one can verify for many messages. Reject them up front, as Go nkeys does.
+        if pk.is_weak() {
+            return Err(err!(VerifyError, "Public key has small order"));
+        }
 
         Ok(KeyPair {
             kp_type: KeyPairType::from(prefix),
@@ -689,6 +694,48 @@ mod tests {
         assert!(pair.is_err());
         if let Err(e) = pair {
             assert_eq!(e.kind(), ErrorKind::InvalidPrefix);
+        }
+    }
+
+    #[test]
+    fn from_public_key_rejects_small_order_keys() {
+        // The small-order Ed25519 encodings Go nkeys rejects (from libsodium's
+        // ge25519_has_small_order), each with the sign bit clear and set. Together they cover all
+        // eight small-order points, including noncanonical aliases.
+        let mut encodings: Vec<[u8; 32]> = vec![[0u8; 32]];
+        let mut one = [0u8; 32];
+        one[0] = 1;
+        encodings.push(one);
+        encodings.push([
+            38, 232, 149, 143, 194, 178, 39, 176, 69, 195, 244, 137, 242, 239, 152, 240, 213, 223,
+            172, 5, 211, 198, 51, 57, 177, 56, 2, 136, 109, 83, 252, 5,
+        ]);
+        encodings.push([
+            199, 23, 106, 112, 61, 77, 216, 79, 186, 60, 11, 118, 13, 16, 103, 15, 42, 32, 83, 250,
+            44, 57, 204, 198, 78, 199, 253, 119, 146, 172, 3, 122,
+        ]);
+        for low in [236u8, 237, 238] {
+            let mut k = [255u8; 32];
+            k[0] = low;
+            k[31] = 127;
+            encodings.push(k);
+        }
+        let with_sign_bit: Vec<[u8; 32]> = encodings
+            .iter()
+            .map(|k| {
+                let mut k = *k;
+                k[31] |= 0x80;
+                k
+            })
+            .collect();
+        encodings.extend(with_sign_bit);
+
+        for key in encodings {
+            let public_key = encode_prefix(&[PREFIX_BYTE_USER], &key);
+            assert!(
+                KeyPair::from_public_key(&public_key).is_err(),
+                "accepted small-order key {key:?}"
+            );
         }
     }
 
