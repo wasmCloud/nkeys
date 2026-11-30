@@ -14,6 +14,7 @@ use std::fmt::{self, Debug};
 const XKEY_VERSION_V1: &[u8] = b"xkv1";
 
 use crypto_box::{PublicKey, SecretKey};
+#[cfg(not(target_arch = "wasm32"))]
 use rand::{CryptoRng, RngExt};
 
 /// The main interface used for reading and writing _nkey-encoded_ curve key
