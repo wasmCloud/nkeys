@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/wasmCloud/nkeys/compare/v0.5.0...v0.6.0) - 2026-11-30
+
+### Fixed
+
+- [**breaking**] reject unknown names in KeyPairType::from_str
+- [**breaking**] return Result from KeyPair::new instead of panicking on curve keys
+- reject seeds with an unknown key type in KeyPair::from_seed
+- reject small-order public keys in KeyPair::from_public_key
+- [**breaking**] reject curve keys in KeyPair
+
+### Other
+
+- note that KeyPair rejects curve keys; fix XKey seed type error
+- add RFC 8032 known-answer test for every Ed25519 key type
+- only run the release test gate when a version is unpublished
+
 ## [0.5.0](https://github.com/wasmCloud/nkeys/compare/v0.4.5...v0.5.0) - 2026-11-30
 
 ### Fixed
