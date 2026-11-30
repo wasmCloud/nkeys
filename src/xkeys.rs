@@ -91,11 +91,20 @@ impl XKey {
         let (ty, seed) = decode_seed(source)?;
 
         if ty != PREFIX_BYTE_CURVE {
-            return Err(err!(
-                InvalidPrefix,
-                "Expected a curve, got {:?}",
-                KeyPairType::from(ty)
-            ));
+            // KeyPairType::from maps unknown bytes to Operator, so only name known types.
+            return Err(if crate::valid_public_key_prefix(ty) {
+                err!(
+                    InvalidPrefix,
+                    "Expected a curve, got {:?}",
+                    KeyPairType::from(ty)
+                )
+            } else {
+                err!(
+                    InvalidPrefix,
+                    "Expected a curve, got unknown key type byte {}",
+                    ty
+                )
+            });
         }
 
         let secret = SecretKey::from_bytes(seed);
