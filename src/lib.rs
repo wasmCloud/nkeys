@@ -173,14 +173,15 @@ impl KeyPair {
     /// NOTE: This is not available if using on a wasm32-unknown-unknown target due to the lack of
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// Panics if `kp_type` is [`KeyPairType::Curve`]. Curve keys are X25519 encryption keys, not
-    /// Ed25519 signing keys; create them with `XKey::new` instead.
+    /// Returns an [`IncorrectKeyType`](crate::error::ErrorKind::IncorrectKeyType) error if
+    /// `kp_type` is [`KeyPairType::Curve`]. Curve keys are X25519 encryption keys, not Ed25519
+    /// signing keys; create them with `XKey::new` instead. The type-specific constructors such as
+    /// [`new_user`](KeyPair::new_user) can't fail.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn new(kp_type: KeyPairType) -> KeyPair {
+    pub fn new(kp_type: KeyPairType) -> Result<KeyPair> {
         Self::new_from_raw(kp_type, generate_seed_rand())
-            .expect("KeyPair::new does not support KeyPairType::Curve; use XKey::new instead")
     }
 
     /// Create a new keypair using a pre-existing set of random bytes.
@@ -197,13 +198,18 @@ impl KeyPair {
                 "Curve keys are X25519 encryption keys; use XKey instead of KeyPair"
             ));
         }
+        Ok(Self::ed25519_from_raw(kp_type, random_bytes))
+    }
+
+    /// Builds an Ed25519 key pair. Callers must not pass [`KeyPairType::Curve`].
+    fn ed25519_from_raw(kp_type: KeyPairType, random_bytes: [u8; 32]) -> KeyPair {
         let signing_key = SigningKey::from_bytes(&random_bytes);
-        Ok(KeyPair {
+        KeyPair {
             kp_type,
             pk: signing_key.verifying_key(),
             signing_key: Some(signing_key),
             sk: Some(random_bytes),
-        })
+        }
     }
 
     /// Creates a new user key pair with a seed that has a **U** prefix
@@ -212,7 +218,7 @@ impl KeyPair {
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_user() -> KeyPair {
-        Self::new(KeyPairType::User)
+        Self::ed25519_from_raw(KeyPairType::User, generate_seed_rand())
     }
 
     /// Creates a new account key pair with a seed that has an **A** prefix
@@ -221,7 +227,7 @@ impl KeyPair {
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_account() -> KeyPair {
-        Self::new(KeyPairType::Account)
+        Self::ed25519_from_raw(KeyPairType::Account, generate_seed_rand())
     }
 
     /// Creates a new operator key pair with a seed that has an **O** prefix
@@ -230,7 +236,7 @@ impl KeyPair {
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_operator() -> KeyPair {
-        Self::new(KeyPairType::Operator)
+        Self::ed25519_from_raw(KeyPairType::Operator, generate_seed_rand())
     }
 
     /// Creates a new cluster key pair with a seed that has the **C** prefix
@@ -239,7 +245,7 @@ impl KeyPair {
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_cluster() -> KeyPair {
-        Self::new(KeyPairType::Cluster)
+        Self::ed25519_from_raw(KeyPairType::Cluster, generate_seed_rand())
     }
 
     /// Creates a new server key pair with a seed that has the **N** prefix
@@ -248,7 +254,7 @@ impl KeyPair {
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_server() -> KeyPair {
-        Self::new(KeyPairType::Server)
+        Self::ed25519_from_raw(KeyPairType::Server, generate_seed_rand())
     }
 
     /// Creates a new module (e.g. WebAssembly) key pair with a seed that has the **M** prefix
@@ -257,7 +263,7 @@ impl KeyPair {
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_module() -> KeyPair {
-        Self::new(KeyPairType::Module)
+        Self::ed25519_from_raw(KeyPairType::Module, generate_seed_rand())
     }
 
     /// Creates a new service / service provider key pair with a seed that has the **V** prefix
@@ -266,7 +272,7 @@ impl KeyPair {
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_service() -> KeyPair {
-        Self::new(KeyPairType::Service)
+        Self::ed25519_from_raw(KeyPairType::Service, generate_seed_rand())
     }
 
     /// Returns the encoded, human-readable public key of this key pair
@@ -560,9 +566,16 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "use XKey::new instead")]
-    fn new_panics_for_curve() {
-        let _ = KeyPair::new(KeyPairType::Curve);
+    fn new_rejects_curve() {
+        let res = KeyPair::new(KeyPairType::Curve);
+        assert_eq!(res.unwrap_err().kind(), ErrorKind::IncorrectKeyType);
+    }
+
+    #[test]
+    fn new_creates_requested_type() {
+        let kp = KeyPair::new(KeyPairType::Server).unwrap();
+        assert_eq!(kp.key_pair_type(), KeyPairType::Server);
+        assert!(kp.public_key().starts_with('N'));
     }
 
     #[test]
