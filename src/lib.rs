@@ -350,6 +350,13 @@ impl KeyPair {
     /// [`IncorrectKeyType`](crate::error::ErrorKind::IncorrectKeyType); use `XKey::from_seed`.
     pub fn from_seed(source: &str) -> Result<KeyPair> {
         let (ty, seed) = decode_seed(source)?;
+        if !valid_public_key_prefix(ty) {
+            return Err(err!(
+                InvalidPrefix,
+                "Not a valid seed key type prefix: {}",
+                ty
+            ));
+        }
         if ty == PREFIX_BYTE_CURVE {
             return Err(err!(
                 IncorrectKeyType,
@@ -569,6 +576,15 @@ mod tests {
         let public = encode_prefix(&[PREFIX_BYTE_CURVE], &[7u8; 32]);
         let res = KeyPair::from_public_key(&public);
         assert_eq!(res.unwrap_err().kind(), ErrorKind::IncorrectKeyType);
+    }
+
+    #[test]
+    fn from_seed_rejects_unknown_key_type() {
+        // A well-formed seed whose key type byte is not a known public key prefix.
+        let ty = PREFIX_BYTE_UNKNOWN;
+        let seed = encode_prefix(&[PREFIX_BYTE_SEED | ty >> 5, (ty & 31) << 3], &[7u8; 32]);
+        let res = KeyPair::from_seed(&seed);
+        assert_eq!(res.unwrap_err().kind(), ErrorKind::InvalidPrefix);
     }
 
     #[test]
