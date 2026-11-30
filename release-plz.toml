@@ -1,0 +1,10 @@
+# release-plz configuration: https://release-plz.dev/docs/config
+[workspace]
+# Only publish when a release PR is merged, never on an ordinary push to main.
+release_always = false
+# Fail the release PR's semver check if the version bump is too small for the API changes.
+semver_check = true
+changelog_update = true
+git_release_enable = true
+git_tag_name = "v{{ version }}"
+pr_labels = ["release"]
