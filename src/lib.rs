@@ -172,17 +172,31 @@ impl KeyPair {
     ///
     /// NOTE: This is not available if using on a wasm32-unknown-unknown target due to the lack of
     /// rand support. Use [`new_from_raw`](KeyPair::new_from_raw) instead
+    ///
+    /// # Panics
+    ///
+    /// Panics if `kp_type` is [`KeyPairType::Curve`]. Curve keys are X25519 encryption keys, not
+    /// Ed25519 signing keys; create them with `XKey::new` instead.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new(kp_type: KeyPairType) -> KeyPair {
-        // If this unwrap fails, then the library is invalid, so the unwrap is OK here
-        Self::new_from_raw(kp_type, generate_seed_rand()).unwrap()
+        Self::new_from_raw(kp_type, generate_seed_rand())
+            .expect("KeyPair::new does not support KeyPairType::Curve; use XKey::new instead")
     }
 
     /// Create a new keypair using a pre-existing set of random bytes.
     ///
     /// Returns an error if there is an issue using the bytes to generate the key
     /// NOTE: These bytes should be generated from a cryptographically secure random source.
+    ///
+    /// Returns an [`IncorrectKeyType`](crate::error::ErrorKind::IncorrectKeyType) error for
+    /// [`KeyPairType::Curve`]; use `XKey::new_from_raw` for curve keys.
     pub fn new_from_raw(kp_type: KeyPairType, random_bytes: [u8; 32]) -> Result<KeyPair> {
+        if kp_type == KeyPairType::Curve {
+            return Err(err!(
+                IncorrectKeyType,
+                "Curve keys are X25519 encryption keys; use XKey instead of KeyPair"
+            ));
+        }
         let signing_key = SigningKey::from_bytes(&random_bytes);
         Ok(KeyPair {
             kp_type,
@@ -301,9 +315,18 @@ impl KeyPair {
         }
     }
 
-    /// Attempts to produce a public-only key pair from the given encoded public key string
+    /// Attempts to produce a public-only key pair from the given encoded public key string.
+    ///
+    /// Curve (`X`) public keys are rejected with
+    /// [`IncorrectKeyType`](crate::error::ErrorKind::IncorrectKeyType); use `XKey::from_public_key`.
     pub fn from_public_key(source: &str) -> Result<KeyPair> {
         let (prefix, bytes) = from_public_key(source)?;
+        if prefix == PREFIX_BYTE_CURVE {
+            return Err(err!(
+                IncorrectKeyType,
+                "Curve keys are X25519 encryption keys; use XKey instead of KeyPair"
+            ));
+        }
 
         let pk = VerifyingKey::from_bytes(&bytes)
             .map_err(|_| err!(VerifyError, "Could not read public key"))?;
@@ -316,9 +339,18 @@ impl KeyPair {
         })
     }
 
-    /// Attempts to produce a full key pair from the given encoded seed string
+    /// Attempts to produce a full key pair from the given encoded seed string.
+    ///
+    /// Curve (`SX`) seeds are rejected with
+    /// [`IncorrectKeyType`](crate::error::ErrorKind::IncorrectKeyType); use `XKey::from_seed`.
     pub fn from_seed(source: &str) -> Result<KeyPair> {
         let (ty, seed) = decode_seed(source)?;
+        if ty == PREFIX_BYTE_CURVE {
+            return Err(err!(
+                IncorrectKeyType,
+                "Curve keys are X25519 encryption keys; use XKey instead of KeyPair"
+            ));
+        }
 
         let signing_key = SigningKey::from_bytes(&seed);
 
@@ -501,6 +533,37 @@ mod tests {
 
         assert_eq!(pair.seed().unwrap(), seed);
         assert_eq!(pair.public_key(), pk);
+    }
+
+    // KeyPair must not treat curve (X25519) keys as Ed25519 keys: doing so derives a different
+    // public key than XKey and Go nkeys do for the same seed.
+    fn curve_seed() -> String {
+        encode_seed(&KeyPairType::Curve, &[7u8; 32])
+    }
+
+    #[test]
+    fn new_from_raw_rejects_curve() {
+        let res = KeyPair::new_from_raw(KeyPairType::Curve, [7u8; 32]);
+        assert_eq!(res.unwrap_err().kind(), ErrorKind::IncorrectKeyType);
+    }
+
+    #[test]
+    #[should_panic(expected = "use XKey::new instead")]
+    fn new_panics_for_curve() {
+        let _ = KeyPair::new(KeyPairType::Curve);
+    }
+
+    #[test]
+    fn from_seed_rejects_curve_seed() {
+        let res = KeyPair::from_seed(&curve_seed());
+        assert_eq!(res.unwrap_err().kind(), ErrorKind::IncorrectKeyType);
+    }
+
+    #[test]
+    fn from_public_key_rejects_curve_key() {
+        let public = encode_prefix(&[PREFIX_BYTE_CURVE], &[7u8; 32]);
+        let res = KeyPair::from_public_key(&public);
+        assert_eq!(res.unwrap_err().kind(), ErrorKind::IncorrectKeyType);
     }
 
     #[test]
