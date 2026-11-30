@@ -1,7 +1,7 @@
 extern crate serde_json;
 
 use clap::{Parser, Subcommand};
-use nkeys::{self, KeyPair, KeyPairType};
+use nkeys::{self, KeyPair, KeyPairType, XKey};
 use serde_json::json;
 use std::error::Error;
 use std::fmt;
@@ -75,19 +75,25 @@ fn main() {
 }
 
 fn generate(kt: &KeyPairType, output_type: &Output) {
-    let kp = KeyPair::new(kt.clone());
+    // Curve keys are X25519 encryption keys and come from XKey, not the Ed25519 KeyPair.
+    let (public_key, seed) = if *kt == KeyPairType::Curve {
+        let xk = XKey::new();
+        (xk.public_key(), xk.seed().unwrap())
+    } else {
+        let kp = KeyPair::new(kt.clone());
+        (kp.public_key(), kp.seed().unwrap())
+    };
     match output_type {
         Output::Text => {
             println!(
                 "Public Key: {}\nSeed: {}\n\nRemember that the seed is private, treat it as a secret.",
-                kp.public_key(),
-                kp.seed().unwrap()
+                public_key, seed
             );
         }
         Output::Json => {
             let output = json!({
-                "public_key": kp.public_key(),
-                "seed": kp.seed().unwrap(),
+                "public_key": public_key,
+                "seed": seed,
             });
 
             println!("{}", output);

@@ -19,6 +19,7 @@ cli = [
     "exitfailure",
     "env_logger",
     "serde_json",
+    "xkeys",
 ]
 
 xkeys = ["dep:crypto_box"]
