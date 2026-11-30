@@ -149,7 +149,11 @@ impl std::str::FromStr for KeyPairType {
             "SERVICE" => Ok(KeyPairType::Service),
             "MODULE" => Ok(KeyPairType::Module),
             "CURVE" => Ok(KeyPairType::Curve),
-            _ => Ok(KeyPairType::Module), // Do not crash the app if user input was wrong
+            _ => Err(err!(
+                IncorrectKeyType,
+                "Unknown key pair type {:?}; expected one of server, cluster, operator, account, user, service, module, curve",
+                s
+            )),
         }
     }
 }
@@ -566,6 +570,14 @@ mod tests {
     fn new_from_raw_rejects_curve() {
         let res = KeyPair::new_from_raw(KeyPairType::Curve, [7u8; 32]);
         assert_eq!(res.unwrap_err().kind(), ErrorKind::IncorrectKeyType);
+    }
+
+    #[test]
+    fn key_pair_type_from_str() {
+        assert_eq!("user".parse::<KeyPairType>().unwrap(), KeyPairType::User);
+        assert_eq!("Curve".parse::<KeyPairType>().unwrap(), KeyPairType::Curve);
+        let err = "usr".parse::<KeyPairType>().unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::IncorrectKeyType);
     }
 
     #[test]
