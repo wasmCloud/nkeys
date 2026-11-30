@@ -43,6 +43,9 @@
 //! * **V** - Service / Service Provider
 //! * **P** - Private Key
 //! * **X** - Curve Key (X25519)
+//!
+//! Curve keys are encryption keys, not signing keys, so [`KeyPair`] rejects them. Use `XKey`
+//! (behind the `xkeys` feature) for curve keys.
 
 #![allow(dead_code)]
 
