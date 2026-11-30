@@ -1,0 +1,82 @@
+name: Release-plz
+
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  # Run the full Build workflow against the exact commit that may be published.
+  test:
+    if: github.repository_owner == 'wasmCloud'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/build.yaml
+
+  # Publish to crates.io, tag, and create the GitHub release. With release_always = false this
+  # only does anything when the pushed commit is a merged release PR.
+  release:
+    name: Release
+    needs: test
+    if: github.repository_owner == 'wasmCloud'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      # Push the release tag and create the GitHub release.
+      contents: write
+      # Detect whether the pushed commit came from the release PR.
+      pull-requests: read
+      # crates.io trusted publishing (release-plz exchanges the OIDC token itself).
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install latest Rust stable toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - name: Run release-plz release
+        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
+        with:
+          command: release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Open or update the release PR with the version bump and changelog.
+  release-pr:
+    name: Release PR
+    if: github.repository_owner == 'wasmCloud'
+    runs-on: ubuntu-latest
+    permissions: {}
+    concurrency:
+      group: release-plz-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      # PRs opened with the default GITHUB_TOKEN don't trigger workflows, so the release PR would
+      # never be tested. A GitHub App token makes CI run on it like any other PR.
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_PLZ_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_PLZ_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install latest Rust stable toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - name: Run release-plz release-pr
+        uses: release-plz/action@66b324fd6c72d05d2a08568492ecdd62bfb8a62b # v0.5.148
+        with:
+          command: release-pr
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
