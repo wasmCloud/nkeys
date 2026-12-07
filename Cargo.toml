@@ -62,4 +62,4 @@ rand = "0.10.2"
 # get around that by enabling the `custom` feature of getrandom (even though we don't actually use
 # the library). This makes `rand` compile in the dalek library even though we aren't actually using
 # the `rand` part of it.
-getrandom = { version = "0.2", default-features = false, features = ["custom"] }
+getrandom = { version = "0.4", default-features = false, features = ["custom"] }
